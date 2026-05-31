@@ -16,7 +16,6 @@ interface Player {
 }
 
 const AVAILABLE_ICONS = [
-  "/icons/aloy.png",
   "/icons/astro.png",
   "/icons/toro.png",
   "/icons/crash.png",
@@ -24,7 +23,6 @@ const AVAILABLE_ICONS = [
   "/icons/aloy.png",
   "/icons/kratos.png",
   "/icons/ratchet.png",
-  "/icons/fallback.png", // Added a 7th icon just in case, though the 7th player will loop back if omitted
 ];
 
 export default function ItoGame() {
@@ -35,6 +33,8 @@ export default function ItoGame() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState<number>(0);
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
+  const [confirmAction, setConfirmAction] = useState<{ execute: () => void } | null>(null);
+  const [confirmMessage, setConfirmMessage] = useState<string>("");
 
   useEffect(() => {
     setIsMounted(true);
@@ -42,7 +42,13 @@ export default function ItoGame() {
 
   const handleCountChange = (count: number) => {
     setPlayerCount(count);
-    setPlayerNames(Array(count).fill(""));
+    setPlayerNames((prev) => {
+      const newNames = Array(count).fill("");
+      for (let i = 0; i < Math.min(prev.length, count); i++) {
+        newNames[i] = prev[i];
+      }
+      return newNames;
+    });
   };
 
   const handleNameChange = (index: number, value: string) => {
@@ -82,27 +88,26 @@ export default function ItoGame() {
     }
   };
 
+  const prevPlayer = () => {
+    setIsRevealed(false);
+    if (currentPlayerIndex > 0) {
+      setCurrentPlayerIndex(currentPlayerIndex - 1);
+    } else {
+      resetToSetup();
+    }
+  };
+
   const showResult = () => {
     setPhase("result");
   };
 
-  const resetGame = () => {
+  const resetToSetup = () => {
     setPhase("setup");
-    setPlayerNames(Array(playerCount).fill(""));
-    setPlayers([]);
   };
 
-  const calculateScore = () => {
-    let inversions = 0;
-    for (let i = 0; i < players.length; i++) {
-      for (let j = i + 1; j < players.length; j++) {
-        if (players[i].secretNum > players[j].secretNum) {
-          inversions++;
-        }
-      }
-    }
-    const maxInversions = (players.length * (players.length - 1)) / 2;
-    return maxInversions - inversions;
+  const requestAction = (action: () => void, message: string) => {
+    setConfirmMessage(message);
+    setConfirmAction({ execute: action });
   };
 
   const handleOnDragEnd = (result: DropResult) => {
@@ -115,12 +120,42 @@ export default function ItoGame() {
     setPlayers(items);
   };
 
+  const sortedPlayers = [...players].sort((a, b) => a.secretNum - b.secretNum);
+  const isPerfect = players.length > 0 && players.every((p, i) => p.id === sortedPlayers[i].id);
+
   if (!isMounted) {
     return null;
   }
 
   return (
-    <div className="max-w-4xl mx-auto p-6 bg-white rounded-2xl shadow-xl">
+    <div className="max-w-4xl mx-auto p-6 bg-white rounded-2xl shadow-xl relative">
+      {confirmAction && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl p-6 max-w-sm w-full text-center">
+            <h3 className="text-xl font-bold text-slate-800 mb-6 whitespace-pre-wrap">{confirmMessage}</h3>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-lg shadow hover:bg-slate-300 transition"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  confirmAction.execute();
+                  setConfirmAction(null);
+                }}
+                className="flex-1 py-3 bg-indigo-600 text-white font-bold rounded-lg shadow hover:bg-indigo-700 transition"
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {phase === "setup" && (
         <div className="space-y-8">
           <div className="text-center">
@@ -132,20 +167,20 @@ export default function ItoGame() {
 
           <div>
             <label className="block text-sm font-bold text-slate-700 mb-3">
-              Number of Players (5-6)
+              Number of Players (3-7)
             </label>
-            <div className="flex gap-4">
-              {[5, 6].map((num) => (
+            <div className="flex gap-2">
+              {[3, 4, 5, 6, 7].map((num) => (
                 <button
                   key={num}
                   type="button"
                   onClick={() => handleCountChange(num)}
-                  className={`flex-1 py-3 rounded-xl border-2 font-bold text-lg transition-all ${playerCount === num
+                  className={`flex-1 py-3 rounded-xl border-2 font-bold text-base sm:text-lg transition-all ${playerCount === num
                     ? "border-indigo-600 bg-indigo-50 text-indigo-700 shadow-md"
                     : "border-slate-200 text-slate-500 hover:border-indigo-300 hover:bg-indigo-50/50"
                     }`}
                 >
-                  {num} Players
+                  {num}
                 </button>
               ))}
             </div>
@@ -164,7 +199,6 @@ export default function ItoGame() {
                       alt="icon"
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        // fallback if local image is missing
                         (e.target as HTMLImageElement).src = `https://placehold.co/64x64/png?text=${index + 1}`;
                       }}
                     />
@@ -229,13 +263,43 @@ export default function ItoGame() {
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={nextPlayer}
-            className="w-full py-4 bg-slate-800 text-white font-bold text-xl rounded-xl shadow hover:bg-slate-900 transition"
-          >
-            {currentPlayerIndex === players.length - 1 ? "Go to Discussion" : "Next Player"}
-          </button>
+          <div className="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (currentPlayerIndex === players.length - 1) {
+                  requestAction(nextPlayer, "全員が数字を確認しましたか？\nディスカッションへ進みます");
+                } else {
+                  nextPlayer();
+                }
+              }}
+              className="w-full py-4 bg-slate-800 text-white font-bold text-xl rounded-xl shadow hover:bg-slate-900 transition"
+            >
+              {currentPlayerIndex === players.length - 1 ? "ディスカッションへ" : "次の人へ"}
+            </button>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  if (currentPlayerIndex === 0) {
+                    requestAction(resetToSetup, "グループ入力に戻りますか？\n進行中のゲームは破棄されます");
+                  } else {
+                    prevPlayer();
+                  }
+                }}
+                className="flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl shadow hover:bg-slate-300 transition text-sm sm:text-base"
+              >
+                {currentPlayerIndex === 0 ? "グループ入力に戻る" : "前の人に戻る"}
+              </button>
+              <button
+                type="button"
+                onClick={() => requestAction(startGame, "カードを配り直しますか？\n進行中のゲームは破棄されます")}
+                className="flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl shadow hover:bg-slate-300 transition text-sm sm:text-base"
+              >
+                同じメンバーで配り直す
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -302,69 +366,122 @@ export default function ItoGame() {
             </Droppable>
           </DragDropContext>
 
-          <button
-            type="button"
-            onClick={showResult}
-            className="w-full py-4 bg-green-600 text-white font-bold text-xl rounded-xl shadow hover:bg-green-700 transition"
-          >
-            Lock In & Reveal Results
-          </button>
+          <div className="flex flex-col gap-3 mt-8">
+            <button
+              type="button"
+              onClick={() => requestAction(showResult, "本当に結果を発表しますか？")}
+              className="w-full py-4 bg-green-600 text-white font-bold text-xl rounded-xl shadow hover:bg-green-700 transition"
+            >
+              結果を発表する
+            </button>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => requestAction(resetToSetup, "グループ入力に戻りますか？\n進行中のゲームは破棄されます")}
+                className="flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl shadow hover:bg-slate-300 transition text-sm sm:text-base"
+              >
+                グループ入力に戻る
+              </button>
+              <button
+                type="button"
+                onClick={() => requestAction(startGame, "カードを配り直しますか？\n進行中のゲームは破棄されます")}
+                className="flex-1 py-3 bg-slate-200 text-slate-700 font-bold rounded-xl shadow hover:bg-slate-300 transition text-sm sm:text-base"
+              >
+                同じメンバーで配り直す
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
       {phase === "result" && (
         <div className="space-y-8">
           <div className="text-center">
-            <h1 className="text-3xl font-bold text-slate-800 mb-2">Results</h1>
-            <div className="mt-3 p-4 bg-indigo-50 border border-indigo-100 rounded-xl inline-block">
-              <span className="text-sm text-indigo-600 font-semibold block">
-                Team Score
-              </span>
-              <span className="text-5xl font-black text-indigo-700">
-                {calculateScore()}
-              </span>
-              <span className="text-xs text-indigo-500 block mt-1 font-medium">
-                Max Score: {(players.length * (players.length - 1)) / 2} points
-              </span>
+            <h1 className={`text-4xl font-black mb-2 ${isPerfect ? "text-green-600" : "text-slate-800"}`}>
+              {isPerfect ? "Perfect!" : "Results"}
+            </h1>
+          </div>
+
+          <div>
+            <h2 className="text-xl font-bold text-slate-700 mb-4 text-center">Correct Order</h2>
+            <div className="flex gap-4 overflow-x-auto py-4 px-2 justify-center">
+              {sortedPlayers.map((player, index) => (
+                <div
+                  key={`correct-${player.id}`}
+                  className="flex-shrink-0 w-28 h-40 bg-white rounded-xl shadow-md flex flex-col items-center p-2 border-2 border-slate-200 relative"
+                >
+                  <div className="absolute top-2 left-2 text-xs font-bold text-slate-400">
+                    #{index + 1}
+                  </div>
+                  <div className="w-12 h-12 rounded-full border border-slate-200 overflow-hidden mt-4 mb-2">
+                    <img
+                      src={player.icon}
+                      alt={player.name}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).src = `https://placehold.co/64x64/png?text=${index + 1}`;
+                      }}
+                    />
+                  </div>
+                  <span className="font-semibold text-slate-700 text-sm truncate w-full text-center px-1 mb-1">
+                    {player.name}
+                  </span>
+                  <div className="text-3xl font-black text-indigo-600 bg-indigo-50 w-full text-center py-1 rounded-md">
+                    {player.secretNum}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 
-          <div className="flex gap-4 overflow-x-auto py-4 px-2">
-            {players.map((player, index) => (
-              <div
-                key={player.id}
-                className="flex-shrink-0 w-28 h-40 bg-white rounded-xl shadow-md flex flex-col items-center p-2 border-2 border-slate-200 relative"
-              >
-                <div className="absolute top-2 left-2 text-xs font-bold text-slate-400">
-                  #{index + 1}
-                </div>
-                <div className="w-12 h-12 rounded-full border border-slate-200 overflow-hidden mt-4 mb-2">
-                  <img
-                    src={player.icon}
-                    alt={player.name}
-                    className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = `https://placehold.co/64x64/png?text=${index + 1}`;
-                    }}
-                  />
-                </div>
-                <span className="font-semibold text-slate-700 text-sm truncate w-full text-center px-1 mb-1">
-                  {player.name}
-                </span>
-                <div className="text-3xl font-black text-indigo-600 bg-indigo-50 w-full text-center py-1 rounded-md">
-                  {player.secretNum}
-                </div>
-              </div>
-            ))}
+          <div>
+            <h2 className="text-xl font-bold text-slate-700 mb-4 text-center">Your Answer</h2>
+            <div className="flex gap-4 overflow-x-auto py-4 px-2 justify-center">
+              {players.map((player, index) => {
+                const isCorrect = player.id === sortedPlayers[index].id;
+                const borderColor = isCorrect ? "border-green-400" : "border-red-400";
+                const bgColor = isCorrect ? "bg-green-50" : "bg-red-50";
+                const textColor = isCorrect ? "text-green-700" : "text-red-700";
+
+                return (
+                  <div
+                    key={`answer-${player.id}`}
+                    className={`flex-shrink-0 w-28 h-40 bg-white rounded-xl shadow-md flex flex-col items-center p-2 border-4 ${borderColor} relative`}
+                  >
+                    <div className="absolute top-2 left-2 text-xs font-bold text-slate-400">
+                      #{index + 1}
+                    </div>
+                    <div className={`w-12 h-12 rounded-full border-2 ${borderColor} overflow-hidden mt-4 mb-2`}>
+                      <img
+                        src={player.icon}
+                        alt={player.name}
+                        className="w-full h-full object-cover"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = `https://placehold.co/64x64/png?text=${index + 1}`;
+                        }}
+                      />
+                    </div>
+                    <span className="font-semibold text-slate-700 text-sm truncate w-full text-center px-1 mb-1">
+                      {player.name}
+                    </span>
+                    <div className={`text-3xl font-black ${textColor} ${bgColor} w-full text-center py-1 rounded-md`}>
+                      {player.secretNum}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          <button
-            type="button"
-            onClick={resetGame}
-            className="w-full py-3 bg-slate-800 text-white font-bold rounded-lg shadow hover:bg-slate-900 transition"
-          >
-            Submit & Play Again
-          </button>
+          <div className="mt-8">
+            <button
+              type="button"
+              onClick={() => requestAction(startGame, "次のゲームへ進みますか？")}
+              className="w-full py-4 bg-slate-800 text-white font-bold text-xl rounded-xl shadow hover:bg-slate-900 transition"
+            >
+              次のゲームへ
+            </button>
+          </div>
         </div>
       )}
     </div>
