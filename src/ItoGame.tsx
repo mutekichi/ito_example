@@ -13,6 +13,7 @@ interface Player {
   name: string;
   icon: string;
   secretNum: number;
+  originalIndex: number;
 }
 
 const AVAILABLE_ICONS = [
@@ -35,6 +36,10 @@ export default function ItoGame() {
   const [isRevealed, setIsRevealed] = useState<boolean>(false);
   const [confirmAction, setConfirmAction] = useState<{ execute: () => void } | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<string>("");
+
+  const [showRecallModal, setShowRecallModal] = useState<boolean>(false);
+  const [recallSelectedPlayerId, setRecallSelectedPlayerId] = useState<string | null>(null);
+  const [isRecallRevealed, setIsRecallRevealed] = useState<boolean>(false);
 
   useEffect(() => {
     setIsMounted(true);
@@ -71,6 +76,7 @@ export default function ItoGame() {
       name: name || `Player ${i + 1}`,
       icon: AVAILABLE_ICONS[i % AVAILABLE_ICONS.length],
       secretNum: nums[i],
+      originalIndex: i,
     }));
 
     setPlayers(initializedPlayers);
@@ -120,6 +126,12 @@ export default function ItoGame() {
     setPlayers(items);
   };
 
+  const closeRecallModal = () => {
+    setShowRecallModal(false);
+    setRecallSelectedPlayerId(null);
+    setIsRecallRevealed(false);
+  };
+
   const sortedPlayers = [...players].sort((a, b) => a.secretNum - b.secretNum);
   const isPerfect = players.length > 0 && players.every((p, i) => p.id === sortedPlayers[i].id);
 
@@ -156,6 +168,99 @@ export default function ItoGame() {
         </div>
       )}
 
+      {showRecallModal && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl p-6 max-w-sm w-full text-center">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-bold text-slate-800">番号の確認</h3>
+              <button
+                type="button"
+                onClick={closeRecallModal}
+                className="text-slate-400 hover:text-slate-600 font-bold text-xl"
+              >
+                ✕
+              </button>
+            </div>
+
+            {!recallSelectedPlayerId ? (
+              <div className="space-y-3">
+                <p className="text-sm text-slate-500 mb-4">誰の番号を確認しますか？</p>
+                {[...players]
+                  .sort((a, b) => a.originalIndex - b.originalIndex)
+                  .map((p) => (
+                    <button
+                      key={`recall-select-${p.id}`}
+                      type="button"
+                      onClick={() => setRecallSelectedPlayerId(p.id)}
+                      className="w-full py-3 px-4 border border-slate-200 rounded-lg flex items-center gap-3 hover:bg-slate-50 transition"
+                    >
+                      <img
+                        src={p.icon}
+                        alt="icon"
+                        className="w-8 h-8 rounded-full border border-slate-200 object-cover"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = `https://placehold.co/64x64/png?text=Icon`;
+                        }}
+                      />
+                      <span className="font-bold text-slate-700">{p.name}</span>
+                    </button>
+                  ))}
+              </div>
+            ) : (
+              <div>
+                {(() => {
+                  const p = players.find((x) => x.id === recallSelectedPlayerId);
+                  if (!p) return null;
+                  return (
+                    <div className="py-4">
+                      <div className="mb-6 flex flex-col items-center">
+                        <img
+                          src={p.icon}
+                          alt="icon"
+                          className="w-16 h-16 rounded-full border-2 border-indigo-100 mb-2 object-cover"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = `https://placehold.co/64x64/png?text=Icon`;
+                          }}
+                        />
+                        <span className="font-bold text-slate-700 text-lg">{p.name}</span>
+                      </div>
+
+                      <div
+                        onPointerDown={() => setIsRecallRevealed(true)}
+                        onPointerUp={() => setIsRecallRevealed(false)}
+                        onPointerLeave={() => setIsRecallRevealed(false)}
+                        className="w-full h-40 bg-slate-50 border-4 border-dashed border-indigo-200 hover:border-indigo-300 rounded-2xl flex flex-col items-center justify-center cursor-pointer select-none active:bg-indigo-50 transition-colors mb-6"
+                      >
+                        {isRecallRevealed ? (
+                          <div className="text-7xl font-black text-indigo-600 animate-fade-in">
+                            {p.secretNum}
+                          </div>
+                        ) : (
+                          <div className="text-indigo-400 font-bold">
+                            Press & Hold to Reveal
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecallSelectedPlayerId(null);
+                          setIsRecallRevealed(false);
+                        }}
+                        className="text-sm text-slate-500 hover:text-slate-700 underline"
+                      >
+                        別の人を選ぶ
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {phase === "setup" && (
         <div className="space-y-8">
           <div className="text-center">
@@ -176,8 +281,8 @@ export default function ItoGame() {
                   type="button"
                   onClick={() => handleCountChange(num)}
                   className={`flex-1 py-3 rounded-xl border-2 font-bold text-base sm:text-lg transition-all ${playerCount === num
-                    ? "border-indigo-600 bg-indigo-50 text-indigo-700 shadow-md"
-                    : "border-slate-200 text-slate-500 hover:border-indigo-300 hover:bg-indigo-50/50"
+                      ? "border-indigo-600 bg-indigo-50 text-indigo-700 shadow-md"
+                      : "border-slate-200 text-slate-500 hover:border-indigo-300 hover:bg-indigo-50/50"
                     }`}
                 >
                   {num}
@@ -338,8 +443,8 @@ export default function ItoGame() {
                         >
                           <div
                             className={`w-28 h-40 bg-indigo-600 rounded-xl shadow-md flex flex-col items-center justify-center p-2 border-4 cursor-grab active:cursor-grabbing ${snapshot.isDragging
-                              ? "border-amber-400 shadow-xl"
-                              : "border-white"
+                                ? "border-amber-400 shadow-xl"
+                                : "border-white"
                               }`}
                           >
                             <div className="w-16 h-16 rounded-full border-2 border-indigo-300 overflow-hidden bg-white">
@@ -367,6 +472,13 @@ export default function ItoGame() {
           </DragDropContext>
 
           <div className="flex flex-col gap-3 mt-8">
+            <button
+              type="button"
+              onClick={() => setShowRecallModal(true)}
+              className="w-full py-3 bg-indigo-100 text-indigo-700 font-bold rounded-xl shadow hover:bg-indigo-200 transition"
+            >
+              こっそり番号を確認する
+            </button>
             <button
               type="button"
               onClick={() => requestAction(showResult, "本当に結果を発表しますか？")}
