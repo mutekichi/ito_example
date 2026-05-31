@@ -18,10 +18,13 @@ interface Player {
 const AVAILABLE_ICONS = [
   "/icons/aloy.png",
   "/icons/astro.png",
+  "/icons/toro.png",
   "/icons/crash.png",
+  "/icons/piposaru.png",
+  "/icons/aloy.png",
   "/icons/kratos.png",
   "/icons/ratchet.png",
-  "/icons/toro.png",
+  "/icons/fallback.png", // Added a 7th icon just in case, though the 7th player will loop back if omitted
 ];
 
 export default function ItoGame() {
